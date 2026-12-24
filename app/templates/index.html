@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Store {{store}} · Retail forecast</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#142f40;font:16px/1.5 system-ui,sans-serif}
+header{background:#102e40;color:white;padding:17px 5%;letter-spacing:.04em}
+header span{color:#a7dbd2;margin-left:15px}main{max-width:1180px;margin:auto;padding:28px 4%}
+h1{font-size:clamp(26px,4vw,38px);letter-spacing:-.04em;margin:0}h2{font-size:18px;margin:0}
+p{margin:6px 0 14px}small,footer,.muted{color:#506675;font-size:14px}
+.flex,form{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+form,article,section{background:white;border:1px solid #dbe4e8;border-radius:12px;padding:20px;margin-top:18px}
+form{align-items:end;justify-content:start}label{font-size:14px;font-weight:600}
+input,select,button,.button{font:inherit;font-size:15px;color:inherit;border:1px solid #b6c7cf;background:white;border-radius:7px;display:block;padding:9px 13px;margin-top:5px;height:44px}
+input[type=file]{max-width:100%;padding:8px}input[list]{width:110px}label.file{flex:1;min-width:190px}label.file input{width:100%}
+button,.button{background:#006e63;color:white;border:none;cursor:pointer;text-decoration:none;font-weight:600;padding:10px 17px}
+button:hover,.button:hover{background:#10564f}a{color:#006d64}form small{flex-basis:100%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+strong{display:block;font-size:32px;letter-spacing:-.03em}
+svg{display:block;width:100%;overflow:visible;margin-top:15px}svg text{font-size:13px;fill:#506675}
+.scroll{overflow:auto;max-height:390px;margin-top:12px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{text-align:right;padding:10px 12px;border-bottom:1px solid #e5eaed}th{position:sticky;top:0;background:#eff4f6}td:first-child,th:first-child{text-align:left}
+tr:hover{background:#f1fbfa}.alert{padding:14px;background:#fff2dd;color:#794000;margin-top:18px}
+footer{margin:16px 0} @media(max-width:760px){.grid{display:block}header span{font-size:12px}label.file{flex-basis:100%}article{padding:15px}}
+</style>
+<header><b>RETAIL</b><span>Store planning</span></header>
+<main>
+<div class="flex"><div><h1>Store {{ store }} forecast</h1>
+<div class="muted">{{ rows.index[0].strftime('%d %b') }} – {{ rows.index[-1].strftime('%d %b %Y') }} · {{count}} days · {{'Uploaded calendar' if custom else 'Original calendar'}}</div></div>
+<a class="button" download="store_{{store}}_{{count}}d.csv" href="{{forecast_csv}}">Download forecast CSV</a></div>
+<form method="post" enctype="multipart/form-data">
+<label>Store ID<input name="store" type="text" list="stores" inputmode="numeric" value="{{store}}" required pattern="[0-9]+"></label>
+<datalist id="stores">{% for s in stores %}<option value="{{s}}">{% endfor %}</datalist>
+<label>Forecast period<select name="days">{% for h in horizons %}<option value="{{h}}" {{'selected' if count==h}}>{{h}} days</option>{% endfor %}</select></label>
+<label class="file">Optional calendar CSV<input name="calendar" type="file" accept=".csv"></label>
+<button type="submit">Run forecast</button>
+<small><a download="calendar_{{store}}_{{count}}d.csv" href="{{template_csv}}">Download calendar for store {{store}}</a> · Edit the 0/1 flags and keep dates unchanged. Run without a file to restore the original calendar.</small>
+</form>
+{% if error %}<div class="alert" role="alert">{{error}} Showing original calendar results.</div>{% endif %}
+{% if estimates and not custom %}<div class="alert">{{estimates}} opening statuses use historical estimates.</div>{% endif %}
+<div class="grid">
+{% for key,color,title in [('Sales','#007a6c','Total sales'),('Customers','#315db0','Expected customer visits')] %}
+{% set series=rows[key] %}{% set peak=series.max() or 1 %}
+<article><h2>{{title}}</h2><strong>{{'{:,.0f}'.format(series.sum())}}</strong>
+<small>{{'{:,.0f}'.format(series.mean())}} per calendar day · {{'{:,.0f}'.format(series.max())}} peak</small>
+<svg viewBox="0 0 480 205" role="img" aria-label="Daily {{key}} chart">
+{% for ratio in [0,0.5,1] %}
+<line x1="56" x2="466" y1="{{168-150*ratio}}" y2="{{168-150*ratio}}" stroke="#dae4e8"/>
+<text x="48" text-anchor="end" y="{{172-150*ratio}}">{{'{:,.0f}'.format(peak*ratio)}}</text>
+{% endfor %}
+<polyline fill="none" stroke="{{color}}" stroke-width="2.5" stroke-linejoin="round" points="{% for v in series %}{{56+410*loop.index0/(count-1)}},{{168-150*v/peak}} {% endfor %}"/>
+{% for date,v in series.items() %}
+<circle cx="{{56+410*loop.index0/(count-1)}}" cy="{{168-150*v/peak}}" r="3" fill="{{color}}"><title>{{date.strftime('%d %b')}} · {{'{:,.0f}'.format(v)}}</title></circle>
+{% if loop.index0 in [0,count//2,count-1] %}<text x="{{56+410*loop.index0/(count-1)}}" y="196" text-anchor="{{'start' if loop.first else 'end' if loop.last else 'middle'}}">{{date.strftime('%d %b')}}</text>{% endif %}
+{% endfor %}</svg></article>
+{% endfor %}</div>
+<section><div class="flex"><h2>Daily forecast</h2><small>{{rows.Open.sum()}} open days · {{rows.Promo.sum()}} scheduled promotion days</small></div>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Store</th><th>Promotion</th><th>Sales</th><th>Customer visits</th></tr></thead>
+<tbody>{% for date,r in rows.iterrows() %}<tr><td>{{date.strftime('%a, %d %b')}}</td><td>{{'Open' if r.Open else 'Closed'}}</td><td>{{'Yes' if r.Promo else 'No'}}</td><td>{{'{:,.2f}'.format(r.Sales)}}</td><td>{{'{:,.0f}'.format(r.Customers)}}</td></tr>{% endfor %}</tbody></table></div></section>
+<footer>Historical forecast from 31 July 2015 · {{stores|length}} stores with supplied calendars · Sales in dataset units<br>Random Forest · {{model_name}}</footer>
+</main></html>
