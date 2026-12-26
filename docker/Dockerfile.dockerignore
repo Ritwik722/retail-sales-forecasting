@@ -1,0 +1,8 @@
+**
+!app/
+!app/app.py
+!app/templates/
+!app/templates/index.html
+!docker/
+!docker/server.py
+!docker/requirements.txt

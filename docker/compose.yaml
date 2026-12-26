@@ -1,0 +1,15 @@
+name: retail-forecast
+
+services:
+  dashboard:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+
+    ports:
+      - "127.0.0.1:8081:8080"
+
+    volumes:
+      - ../models/forest_refit.joblib:/service/models/forest_refit.joblib:ro
+      - ../data/raw/train.csv:/service/data/raw/train.csv:ro
+      - ../data/processed/test_clean.csv:/service/data/processed/test_clean.csv:ro
